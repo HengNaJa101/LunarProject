@@ -26,6 +26,6 @@
     "url": "https://github.com/HengNaJa101/LunarProject.git"
   },
   "engines": {
-    "python": ">=3.7"
+    "python": ">=3.8"
   }
 }

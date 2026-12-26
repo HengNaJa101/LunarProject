@@ -23,9 +23,10 @@ if sys.platform == 'win32':
 
 from flask import Flask, jsonify, request
 import psycopg2
-from datetime import datetime, date
+from datetime import datetime, timedelta, timezone
 import json
 import logging
+from lunar_calendar import calculate_thai_lunar_date
 
 app = Flask(__name__)
 
@@ -112,50 +113,15 @@ def get_user_profile():
 
 @app.route('/lunar/today', methods=['GET'])
 def get_today_lunar():
-    """ดึงข้อมูลปฏิทินจันทรคติของวันนี้"""
+    """คำนวณข้อมูลปฏิทินจันทรคติไทยของวันนี้โดยไม่อ่านฐานข้อมูล"""
     try:
-        conn = get_database_connection()
-        if not conn:
-            return jsonify({"error": "Database connection failed"}), 500
-        
-        cursor = conn.cursor()
-        
-        # ค้นหาข้อมูลวันนี้
-        cursor.execute("""
-            SELECT solar_date, lunar_year, lunar_month, lunar_day, 
-                   lunar_month_name, day_name, zodiac_year, zodiac_day, is_leap_month
-            FROM lunar_calendar 
-            WHERE solar_date = CURRENT_DATE
-            LIMIT 1
-        """)
-        
-        result = cursor.fetchone()
-        
-        if result:
-            solar_date, lunar_year, lunar_month, lunar_day, lunar_month_name, day_name, zodiac_year, zodiac_day, is_leap_month = result
-            
-            response_data = {
-                "solar_date": str(solar_date),
-                "lunar_year": lunar_year,
-                "lunar_month": lunar_month, 
-                "lunar_day": lunar_day,
-                "lunar_month_name": lunar_month_name,
-                "day_name": day_name,
-                "zodiac_year": zodiac_year,
-                "zodiac_day": zodiac_day,
-                "is_leap_month": is_leap_month,
-                "timestamp": int(datetime.now().timestamp())
-            }
-        else:
-            response_data = {
-                "error": "No lunar calendar data found for today",
-                "date": str(date.today()),
-                "timestamp": int(datetime.now().timestamp())
-            }
-        
-        cursor.close()
-        conn.close()
-        
+        solar_date = datetime.now(timezone(timedelta(hours=7))).date()
+        response_data = calculate_thai_lunar_date(solar_date)
+        response_data.update({
+            "solar_date": str(solar_date),
+            "zodiac_day": None,
+            "timestamp": int(datetime.now().timestamp())
+        })
         return jsonify(response_data), 200
         
     except Exception as e:
@@ -164,56 +130,23 @@ def get_today_lunar():
 
 @app.route('/lunar/date/<date_string>', methods=['GET'])
 def get_lunar_by_date(date_string):
-    """ดึงข้อมูลปฏิทินจันทรคติตามวันที่ (รูปแบบ YYYY-MM-DD)"""
+    """คำนวณข้อมูลปฏิทินจันทรคติไทยตามวันที่ (รูปแบบ YYYY-MM-DD)"""
     try:
         # ตรวจสอบรูปแบบวันที่
         try:
             target_date = datetime.strptime(date_string, '%Y-%m-%d').date()
         except ValueError:
             return jsonify({"error": "Invalid date format. Use YYYY-MM-DD"}), 400
-        
-        conn = get_database_connection()
-        if not conn:
-            return jsonify({"error": "Database connection failed"}), 500
-        
-        cursor = conn.cursor()
-        
-        cursor.execute("""
-            SELECT solar_date, lunar_year, lunar_month, lunar_day,
-                   lunar_month_name, day_name, zodiac_year, zodiac_day, is_leap_month
-            FROM lunar_calendar 
-            WHERE solar_date = %s
-        """, (target_date,))
-        
-        result = cursor.fetchone()
-        
-        if result:
-            solar_date, lunar_year, lunar_month, lunar_day, lunar_month_name, day_name, zodiac_year, zodiac_day, is_leap_month = result
-            
-            response_data = {
-                "solar_date": str(solar_date),
-                "lunar_year": lunar_year,
-                "lunar_month": lunar_month,
-                "lunar_day": lunar_day, 
-                "lunar_month_name": lunar_month_name,
-                "day_name": day_name,
-                "zodiac_year": zodiac_year,
-                "zodiac_day": zodiac_day,
-                "is_leap_month": is_leap_month,
-                "timestamp": int(datetime.now().timestamp())
-            }
-        else:
-            response_data = {
-                "error": f"No lunar calendar data found for {date_string}",
-                "requested_date": date_string,
-                "timestamp": int(datetime.now().timestamp())
-            }
-        
-        cursor.close()
-        conn.close()
-        
+        response_data = calculate_thai_lunar_date(target_date)
+        response_data.update({
+            "solar_date": str(target_date),
+            "zodiac_day": None,
+            "timestamp": int(datetime.now().timestamp())
+        })
         return jsonify(response_data), 200
         
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         logger.error(f"Error in get_lunar_by_date: {e}")
         return jsonify({"error": str(e)}), 500
